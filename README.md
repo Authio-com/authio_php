@@ -39,8 +39,7 @@ use Authio\Authio;
 
 $authio = new Authio([
     'api_key' => getenv('AUTHIO_SECRET_KEY'),
-    'api_url' => 'https://api.authio.com',
-    'publishable_key' => getenv('AUTHIO_PUBLISHABLE_KEY'),
+    'project_id' => getenv('AUTHIO_PROJECT_ID'),
 ]);
 
 // In a controller / middleware:
@@ -66,9 +65,9 @@ The `create-authio-app --framework=laravel` template wires a singleton via
 
 | Method                               | Description                                          |
 | ------------------------------------ | ---------------------------------------------------- |
-| `new Authio($options)`               | Construct with `api_key`, `api_url`, `publishable_key`. |
+| `new Authio($options)`               | Construct with `project_id` and `api_key`. |
 | `verifyToken(?string $token): ?Session` | Verify JWT against the cached JWKS. `null` on failure. |
-| `signIn(string $email, string $redirectUrl): array` | POST to `/v1/auth/magic-link/start`. |
+| `signIn(string $email, string $redirectUrl): array` | Email a sign-in link. Needs `project_id`. |
 
 `Session` exposes `sessionId`, `userId`, `orgId`, `role`, `expiresAt`,
 `claims`, `isImpersonation`, `impersonatorEmail`.

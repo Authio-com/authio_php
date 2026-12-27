@@ -118,7 +118,14 @@ final class JwksVerifier
             return $this->keys;
         }
         $url = $this->apiUrl . '/v1/auth/.well-known/jwks.json';
-        $res = $this->http->get($url, ['headers' => ['accept' => 'application/json']]);
+        $headers = [
+            'accept' => 'application/json',
+            'user-agent' => 'authio-php/' . Authio::VERSION,
+        ];
+        if ($this->projectId !== null && $this->projectId !== '') {
+            $headers['x-authio-project'] = $this->projectId;
+        }
+        $res = $this->http->get($url, ['headers' => $headers]);
         $jwks = json_decode((string) $res->getBody(), true);
         if (!is_array($jwks) || empty($jwks['keys'])) {
             throw new \RuntimeException("authio: invalid JWKS at $url");
