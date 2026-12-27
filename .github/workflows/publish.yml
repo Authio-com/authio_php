@@ -19,6 +19,14 @@ jobs:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
           persist-credentials: false
+      - name: Tag matches the version the library reports
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          grep -qF "VERSION = '${TAG#v}'" src/Authio.php && grep -qF "\"version\": \"${TAG#v}\"" composer.json || {
+            echo "::error::src/Authio.php or composer.json has a different version than ${TAG}"
+            exit 1
+          }
       - name: Require Packagist credentials
         run: |
           if [ -z "${PACKAGIST_TOKEN:-}" ]; then

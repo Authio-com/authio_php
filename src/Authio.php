@@ -16,11 +16,17 @@ use GuzzleHttp\Exception\RequestException;
  */
 final class Authio
 {
+    /** Sent on every request; must equal `version` in composer.json. */
+    public const VERSION = '0.2.1';
+
+    private const DEFAULT_API_URL = 'https://identity.authio.com';
+
     private string $apiKey;
     private string $apiUrl;
     private string $publishableKey;
     private string $issuer;
     private string $audience;
+    private string $projectId;
     private JwksVerifier $verifier;
     private HttpClient $http;
 
@@ -38,7 +44,11 @@ final class Authio
     public function __construct(array $options = [])
     {
         $this->apiKey = (string) ($options['api_key'] ?? '');
-        $this->apiUrl = rtrim((string) ($options['api_url'] ?? 'https://api.authio.com'), '/');
+        // Up to 0.2.0 the default, and the README, was the management API
+        // at https://api.authio.com. It did not serve the signing keys, so
+        // every token was rejected.
+        $apiUrl = rtrim((string) ($options['api_url'] ?? self::DEFAULT_API_URL), '/');
+        $this->apiUrl = $apiUrl === 'https://api.authio.com' ? self::DEFAULT_API_URL : $apiUrl;
         $this->publishableKey = (string) ($options['publishable_key'] ?? '');
         $this->issuer = (string) ($options['issuer'] ?? $this->apiUrl);
         $this->audience = (string) ($options['audience'] ?? 'authio');
@@ -46,13 +56,13 @@ final class Authio
         // Tenant binding, defaulting from the env var the docs already ask
         // for. Without it, a token minted in ANY Authio project verifies
         // here — see JwksVerifier::assertTenant.
-        $projectId = (string) ($options['project_id'] ?? getenv('AUTHIO_PROJECT_ID') ?: '');
+        $this->projectId = (string) ($options['project_id'] ?? getenv('AUTHIO_PROJECT_ID') ?: '');
         $this->verifier = new JwksVerifier(
             $this->apiUrl,
             $this->issuer,
             $this->audience,
             $this->http,
-            $projectId !== '' ? $projectId : null,
+            $this->projectId !== '' ? $this->projectId : null,
         );
     }
 
@@ -107,15 +117,22 @@ final class Authio
      */
     public function signIn(string $email, string $redirectUrl): array
     {
+        if ($this->projectId === '') {
+            throw new AuthioException(
+                'authio.project_id_required',
+                'authio: signIn needs your project id. Set AUTHIO_PROJECT_ID or pass project_id.',
+                400,
+            );
+        }
         try {
-            $res = $this->http->post($this->apiUrl . '/v1/auth/magic-link/start', [
+            $res = $this->http->post($this->apiUrl . '/v1/auth/magic-link/send', [
                 'headers' => [
-                    'content-type' => 'application/json',
-                    'x-publishable-key' => $this->publishableKey,
+                    'user-agent' => 'authio-php/' . self::VERSION,
+                    'x-authio-project' => $this->projectId,
                 ],
                 'json' => [
-                    'email' => $email,
-                    'redirect_url' => $redirectUrl,
+                    'destination' => $email,
+                    'redirect_uri' => $redirectUrl,
                 ],
             ]);
         } catch (RequestException $e) {
