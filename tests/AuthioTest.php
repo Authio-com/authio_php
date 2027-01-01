@@ -19,7 +19,7 @@ final class AuthioTest extends TestCase
 
     public function testVerifyTokenReturnsNullForInvalidJwt(): void
     {
-        $authio = new Authio(['api_key' => 'sk_test_abc']);
+        $authio = new Authio(['api_key' => 'sk_test_abc', 'project_id' => 'proj_test']);
         // Random non-JWT string should fail verifier and return null.
         self::assertNull($authio->verifyToken('not-a-real-jwt'));
     }

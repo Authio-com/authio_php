@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Authio\Tests;
 
 use Authio\Authio;
+use Authio\AuthioException;
 use Authio\JwksVerifier;
 use GuzzleHttp\Client as HttpClient;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use ReflectionProperty;
@@ -23,7 +26,7 @@ use ReflectionProperty;
 final class TenantBindingTest extends TestCase
 {
     /** @param array<string, mixed> $claims */
-    private function assertTenantOn(?string $projectId, array $claims): void
+    private function assertTenantOn(?string $projectId, array $claims, bool $allowAnyProject = false): void
     {
         $verifier = new JwksVerifier(
             'https://identity.authio.com',
@@ -31,17 +34,11 @@ final class TenantBindingTest extends TestCase
             'authio',
             new HttpClient(),
             $projectId,
+            $allowAnyProject,
         );
         $method = (new ReflectionClass(JwksVerifier::class))->getMethod('assertTenant');
         $method->setAccessible(true);
         $method->invoke($verifier, $claims);
-    }
-
-    private function resetWarnLatch(): void
-    {
-        $p = new ReflectionProperty(JwksVerifier::class, 'warnedNoProject');
-        $p->setAccessible(true);
-        $p->setValue(null, false);
     }
 
     public function testRejectsTokenMintedInAnotherProject(): void
@@ -64,22 +61,31 @@ final class TenantBindingTest extends TestCase
         self::assertTrue(true, 'no exception thrown');
     }
 
-    public function testStaysPermissiveButWarnsWhenUnconfigured(): void
+    public function testRefusesToVerifyWhenNoProjectIsConfigured(): void
     {
-        $this->resetWarnLatch();
-        $warnings = [];
-        set_error_handler(static function (int $no, string $msg) use (&$warnings): bool {
-            $warnings[] = $msg;
-
-            return true;
-        }, E_USER_WARNING);
+        // The refusal happens before any JWKS request, so the empty mock
+        // queue makes a regression visible without touching the network.
+        $http = new HttpClient(['handler' => HandlerStack::create(new MockHandler([]))]);
+        $verifier = new JwksVerifier(
+            'https://identity.authio.com',
+            'https://identity.authio.com',
+            'authio',
+            $http,
+            null,
+        );
         try {
-            $this->assertTenantOn(null, ['project_id' => 'proj_anyone']);
-        } finally {
-            restore_error_handler();
+            $verifier->verify('a.b.c');
+            self::fail('verify() must refuse without a project id');
+        } catch (AuthioException $e) {
+            self::assertSame('authio.project_id_required', $e->authioCode);
+            self::assertStringContainsString('AUTHIO_PROJECT_ID', $e->getMessage());
         }
-        self::assertCount(1, $warnings);
-        self::assertMatchesRegularExpression('/no project_id configured/', $warnings[0]);
+    }
+
+    public function testAllowAnyProjectIsAnExplicitOptOut(): void
+    {
+        $this->assertTenantOn(null, ['project_id' => 'proj_anyone'], true);
+        self::assertTrue(true, 'no exception thrown');
     }
 
     public function testClientReadsProjectIdFromEnv(): void

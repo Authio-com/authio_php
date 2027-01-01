@@ -55,6 +55,8 @@ if ($session === null) {
 // $session->claims  — custom T2.4 claims, merged
 ```
 
+`verifyToken` needs `project_id`. Without it, `verifyToken` throws `AuthioException` with code `authio.project_id_required`, and the message names `project_id` and `AUTHIO_PROJECT_ID`. Pass `'allow_any_project' => true` only for tooling that verifies tokens for several Authio projects on purpose.
+
 ## Laravel integration
 
 The `create-authio-app --framework=laravel` template wires a singleton via

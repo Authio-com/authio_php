@@ -38,6 +38,7 @@ final class Authio
      *   issuer?: string,
      *   audience?: string,
      *   project_id?: string,
+     *   allow_any_project?: bool,
      *   http_client?: HttpClient
      * } $options
      */
@@ -63,6 +64,7 @@ final class Authio
             $this->audience,
             $this->http,
             $this->projectId !== '' ? $this->projectId : null,
+            ($options['allow_any_project'] ?? false) === true,
         );
     }
 
@@ -77,6 +79,13 @@ final class Authio
         }
         try {
             $claims = $this->verifier->verify($token);
+        } catch (AuthioException $e) {
+            // Configuration errors are not an invalid token. Report them.
+            if ($e->authioCode === 'authio.project_id_required') {
+                throw $e;
+            }
+
+            return null;
         } catch (\Throwable) {
             return null;
         }
