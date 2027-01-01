@@ -17,7 +17,7 @@ use GuzzleHttp\Exception\RequestException;
 final class Authio
 {
     /** Sent on every request; must equal `version` in composer.json. */
-    public const VERSION = '0.2.1';
+    public const VERSION = '0.3.0';
 
     private const DEFAULT_API_URL = 'https://identity.authio.com';
 
