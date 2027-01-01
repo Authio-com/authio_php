@@ -19,8 +19,6 @@ final class JwksVerifier
     private const CACHE_TTL = 600; // 10 minutes
     private const COOLDOWN = 30;   // 30s minimum between forced refetches
 
-    private static bool $warnedNoProject = false;
-
     /** @var array<string, \Firebase\JWT\Key>|null */
     private ?array $keys = null;
     private int $fetchedAt = 0;
@@ -31,6 +29,7 @@ final class JwksVerifier
         private readonly string $audience,
         private readonly HttpClient $http,
         private readonly ?string $projectId = null,
+        private readonly bool $allowAnyProject = false,
     ) {
     }
 
@@ -39,6 +38,17 @@ final class JwksVerifier
      */
     public function verify(string $token): array
     {
+        // Refuse before any JWKS request. Skipping the tenant check is only
+        // allowed when the caller opted out with allow_any_project.
+        if (!$this->projectBound() && !$this->allowAnyProject) {
+            throw new AuthioException(
+                'authio.project_id_required',
+                'authio: token verification needs your project id. Set AUTHIO_PROJECT_ID or pass '
+                . 'project_id. Only tooling that verifies tokens for several projects should pass '
+                . 'allow_any_project => true.',
+                400,
+            );
+        }
         $keys = $this->getKeys();
         $payload = JWT::decode($token, $keys);
         $arr = (array) $payload;
@@ -75,24 +85,14 @@ final class JwksVerifier
      * is self-serve, so anyone can create ceo@your-company.com in their
      * own project and present the resulting token here.
      *
-     * With no project configured this warns once and stays permissive, so
-     * upgrading the package cannot sign anyone out on its own.
+     * verify() refuses to run without a project id unless allow_any_project
+     * was set, so this check is only skipped on purpose.
      *
      * @param array<string, mixed> $claims
      */
     private function assertTenant(array $claims): void
     {
-        if ($this->projectId === null || $this->projectId === '') {
-            if (!self::$warnedNoProject) {
-                self::$warnedNoProject = true;
-                trigger_error(
-                    'authio: no project_id configured, so tokens are not checked against your '
-                    . 'tenant. Any Authio-issued token will verify here, including one minted in '
-                    . "someone else's project. Set AUTHIO_PROJECT_ID or pass project_id.",
-                    E_USER_WARNING,
-                );
-            }
-
+        if (!$this->projectBound()) {
             return;
         }
 
@@ -103,6 +103,11 @@ final class JwksVerifier
                 . ', not ' . var_export($this->projectId, true),
             );
         }
+    }
+
+    private function projectBound(): bool
+    {
+        return $this->projectId !== null && $this->projectId !== '';
     }
 
     /**
